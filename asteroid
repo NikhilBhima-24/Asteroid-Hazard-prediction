@@ -1,0 +1,90 @@
+import pandas as pd
+import matplotlib.pyplot as plt
+import seaborn as sns
+from sklearn.model_selection import train_test_split
+from sklearn.preprocessing import StandardScaler
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.metrics import accuracy_score, classification_report, confusion_matrix
+
+# ============================================================
+#  ASTEROID HAZARD PREDICTION
+# ============================================================
+
+# Load dataset
+df = pd.read_csv("neo.csv")
+
+# Detect target and features
+target = [col for col in df.columns if "hazard" in col.lower()][0]
+print(f"Target column detected: {target}\n")
+
+# Convert target to numeric if needed
+if df[target].dtype == "bool":
+    y = df[target].astype(int)
+else:
+    y = df[target].replace({"True": 1, "False": 0, "Y": 1, "N": 0}).astype(int)
+
+# Select only numeric features (excluding target)
+X = df.select_dtypes("number").fillna(df.median())
+if target in X.columns:
+    X = X.drop(columns=[target])
+
+# Split and scale
+X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42, stratify=y)
+scaler = StandardScaler()
+X_train = scaler.fit_transform(X_train)
+X_test = scaler.transform(X_test)
+
+# Train model
+model = RandomForestClassifier(n_estimators=100, random_state=42)
+model.fit(X_train, y_train)
+y_pred = model.predict(X_test)
+
+# Evaluate
+acc = accuracy_score(y_test, y_pred)
+print(f"\n✅ Model Accuracy: {acc:.4f}")
+print("\nClassification Report:\n", classification_report(y_test, y_pred))
+
+# Confusion Matrix
+plt.figure(figsize=(6,5))
+sns.heatmap(confusion_matrix(y_test, y_pred), annot=True, fmt='d', cmap='Greens')
+plt.title("Confusion Matrix - Asteroid Hazard Prediction")
+plt.xlabel("Predicted")
+plt.ylabel("Actual")
+plt.tight_layout()
+plt.show()
+
+# ============================================================
+#  FEATURE IMPORTANCE
+# ============================================================
+importances = pd.Series(model.feature_importances_, index=X.columns).sort_values(ascending=False)
+top20 = importances.head(20)
+
+plt.figure(figsize=(8,6))
+sns.barplot(x=top20.values, y=top20.index, palette="viridis")
+plt.title("Top 20 Important Features")
+plt.tight_layout()
+plt.show()
+
+print("\n✓ Feature importance displayed\nTop 5 Most Important Features:")
+for f, v in top20.head(5).items():
+    print(f"  {f}: {v:.4f}")
+
+# ============================================================
+#  EXAMPLE PREDICTION
+# ============================================================
+print("\n" + "="*80)
+print("EXAMPLE PREDICTION")
+print("="*80)
+
+sample = X.iloc[[0]]
+pred = model.predict(sample)[0]
+proba = model.predict_proba(sample)[0]
+
+print("\nPredicting hazard status for a sample asteroid...\n")
+print("Sample Features:")
+for c in sample.columns[:5]:
+    print(f"  {c}: {sample[c].values[0]:.4f}")
+
+print(f"\nPrediction: {'HAZARDOUS' if pred == 1 else 'NON-HAZARDOUS'}")
+print(f"Confidence: {proba[pred]*100:.2f}%")
+print(f"Probability Distribution: Non-Hazardous={proba[0]*100:.2f}%, Hazardous={proba[1]*100:.2f}%")
